@@ -1,3 +1,4 @@
+import { useNavigationState } from '../useNavigationState';
 import { Button } from '@clickhouse/click-ui';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +16,7 @@ import {
 import { MetricsStep, PatternsStep, RelationshipsStep, TerminologyStep } from './SemanticSteps';
 import { PoliciesStep, QualityTraceStep, RulesStep } from './GovernanceSteps';
 import { cloneDraft, validateEditorDraft } from './editorUtils';
+import { terminologyIssues, terminologyRecord, terminologyRows, type TerminologyRow } from './terminologyEditor';
 import { Field, Section, fieldClass } from './EditorFields';
 import { BasicStep, SchemaStep } from './BasicSchemaSteps';
 import { notifyError, notifySuccess } from '@/utils';
@@ -42,18 +44,24 @@ export function DomainVersionEditor({
 }) {
   const localize = useLocalize();
   const [draft, setDraft] = useState(() => cloneDraft(version.draft));
+  const [termRows, setTermRows] = useState(() => terminologyRows(version.draft.terminology));
   const [baseline, setBaseline] = useState(() => JSON.stringify(version.draft));
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useNavigationState<number>('step', 0, [0,1,2,3,4,5,6,7,8,9]);
   const [reason, setReason] = useState('');
   const [conflictRevision, setConflictRevision] = useState<number | null>(null);
   const serialized = JSON.stringify(draft);
-  const dirty = serialized !== baseline;
+  const termIssues = useMemo(() => terminologyIssues(termRows), [termRows]);
+  const dirty = serialized !== baseline || termIssues.length > 0;
   const readOnly = version.status !== 'draft';
-  const errors = useMemo(() => validateEditorDraft(draft), [serialized]);
+  const errors = useMemo(() => [...new Set([
+    ...validateEditorDraft(draft),
+    ...termIssues.map((issue) => localize(issue.key, { term: issue.term })),
+  ])], [serialized, termIssues, localize]);
 
   useEffect(() => {
     if (!dirty) {
       setDraft(cloneDraft(version.draft));
+      setTermRows(terminologyRows(version.draft.terminology));
       setBaseline(JSON.stringify(version.draft));
     }
   }, [version.revision, version.draft, dirty]);
@@ -77,9 +85,17 @@ export function DomainVersionEditor({
     });
     setConflictRevision(null);
   };
+  const updateTerms = (rows: TerminologyRow[]) => {
+    if (readOnly) return;
+    setTermRows(rows);
+    const value = terminologyRecord(rows);
+    // 无效编辑只保留在独立行中，不能覆盖已有字典，也不能提交保存。
+    if (value !== null) update((next) => { next.terminology = value; });
+  };
   const save = useMutation({
-    mutationFn: () =>
-      updateDataQueryDomainDraftFn({
+    mutationFn: () => {
+      if (errors.length) throw new Error(errors[0]);
+      return updateDataQueryDomainDraftFn({
         data: {
           domainKey: version.domain_key,
           versionKey: version.version_key,
@@ -87,7 +103,8 @@ export function DomainVersionEditor({
           expectedRevision: version.revision,
           reason,
         },
-      }),
+      });
+    },
     onSuccess: async () => {
       setBaseline(serialized);
       setReason('');
@@ -106,6 +123,7 @@ export function DomainVersionEditor({
   });
   const discard = () => {
     setDraft(cloneDraft(version.draft));
+    setTermRows(terminologyRows(version.draft.terminology));
     setBaseline(JSON.stringify(version.draft));
     setReason('');
     setConflictRevision(null);
@@ -113,7 +131,7 @@ export function DomainVersionEditor({
   const counts = [
     null,
     draft.tables.length,
-    Object.keys(draft.terminology).length,
+    termRows.length,
     draft.metrics.length,
     draft.relationships.length,
     draft.query_patterns.length,
@@ -149,7 +167,7 @@ export function DomainVersionEditor({
       <main className="min-w-0 pb-28">
         {active === 0 && <BasicStep draft={draft} readOnly={readOnly} update={update} />}{' '}
         {active === 1 && <SchemaStep draft={draft} readOnly={readOnly} update={update} />}{' '}
-        {active === 2 && <TerminologyStep draft={draft} readOnly={readOnly} update={update} />}{' '}
+        {active === 2 && <TerminologyStep rows={termRows} readOnly={readOnly} onChange={updateTerms} />}{' '}
         {active === 3 && <MetricsStep draft={draft} readOnly={readOnly} update={update} />}{' '}
         {active === 4 && <RelationshipsStep draft={draft} readOnly={readOnly} update={update} />}{' '}
         {active === 5 && <PatternsStep draft={draft} readOnly={readOnly} update={update} />}{' '}

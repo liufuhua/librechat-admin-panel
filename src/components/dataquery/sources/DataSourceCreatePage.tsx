@@ -12,6 +12,8 @@ import {
 import { notifyError, notifySuccess } from '@/utils';
 import { useLocalize } from '@/hooks';
 import { CredentialFields } from './CredentialFields';
+import { ConnectionResultCode } from './ConnectionResultCode';
+import { useSshHostTrust } from './useSshHostTrust';
 import {
   credentialIsComplete,
   credentialWithoutPassword,
@@ -32,6 +34,7 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
   const localize = useLocalize();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const sshTrust = useSshHostTrust();
   const [step, setStep] = useState<WizardStep>(initialSource ? 3 : 1);
   const [input, setInput] = useState<t.DataQuerySourceInput>(() => initialSource ? {
     ...emptySourceInput(), sourceKey: initialSource.source_key, name: initialSource.name,
@@ -170,15 +173,14 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
     }));
 
   const submitCredentials = () => {
-    if (!credentialIsComplete(input.credential) || !input.reason.trim()) return;
+    if (sshTrust.busy || createMutation.isPending || !credentialIsComplete(input.credential) || !input.reason.trim()) return;
     setError(null);
-    setConnection(null);
-    setEnableAfterCreate(false);
-    createMutation.mutate({ ...input, credential: { ...input.credential } });
-    setInput((current) => ({
-      ...current,
-      credential: credentialWithoutPassword(current.credential),
-    }));
+    sshTrust.verify(input.credential, (credential) => {
+      setConnection(null);
+      setEnableAfterCreate(false);
+      createMutation.mutate({ ...input, credential });
+      setInput((current) => ({ ...current, credential: credentialWithoutPassword(credential) }));
+    });
   };
 
   return (
@@ -318,13 +320,13 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
             <CredentialFields
               credential={input.credential}
               onChange={(credential) => setInput((current) => ({ ...current, credential }))}
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || sshTrust.busy}
             />
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               {localize('com_data_query_reason')}
               <textarea
                 value={input.reason}
-                disabled={createMutation.isPending}
+                disabled={createMutation.isPending || sshTrust.busy}
                 onChange={(event) =>
                   setInput((current) => ({ ...current, reason: event.target.value }))
                 }
@@ -334,6 +336,7 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
             <p className="text-xs text-(--cui-color-text-muted)">
               {localize('com_data_query_secret_never_displayed')}
             </p>
+            {sshTrust.confirmation}
           </div>
         )}
 
@@ -352,7 +355,7 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
                 }`}
               >
                 <p className="font-medium">{connection.status}</p>
-                <p className="mt-1 text-(--cui-color-text-muted)">{connection.code}</p>
+                <p className="mt-1 text-(--cui-color-text-muted)"><ConnectionResultCode code={connection.code} /></p>
               </div>
             ) : (
               <p>{localize('com_data_query_connection_not_available')}</p>
@@ -401,7 +404,7 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
         <Button
           type="secondary"
           label={localize('com_ui_back')}
-          disabled={step === 1 || createMutation.isPending || finishMutation.isPending}
+          disabled={step === 1 || sshTrust.busy || createMutation.isPending || finishMutation.isPending}
           onClick={() => {
             if (step === 3) {
               // A connection edit invalidates the previous test and enable choice.
@@ -430,6 +433,7 @@ export function DataSourceCreatePage({ initialSource, onSourceCreated }: {
             }
             disabled={
               createMutation.isPending ||
+              sshTrust.busy ||
               !credentialIsComplete(input.credential) ||
               !input.reason.trim()
             }

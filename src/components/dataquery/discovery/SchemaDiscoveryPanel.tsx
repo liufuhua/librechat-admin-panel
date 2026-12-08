@@ -66,6 +66,8 @@ export function SchemaDiscoveryPanel({
   });
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  const [snapshotTables, setSnapshotTables] = useState<Set<string>>(new Set());
+  const [snapshotAll, setSnapshotAll] = useState(false);
   const [snapshotReason, setSnapshotReason] = useState('');
   const [jobId, setJobId] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : window.sessionStorage.getItem(storageKey),
@@ -88,6 +90,8 @@ export function SchemaDiscoveryPanel({
   useEffect(() => {
     setTableName('');
     setPage(0);
+    setSnapshotTables(new Set());
+    setSnapshotAll(false);
   }, [catalog, schema]);
 
   const job = useQuery({
@@ -127,6 +131,7 @@ export function SchemaDiscoveryPanel({
           sourceKey: source.source_key,
           catalog,
           schemas: schema ? [schema] : [],
+          tables: snapshotAll ? null : [...snapshotTables],
           reason: snapshotReason,
         },
       }),
@@ -267,20 +272,36 @@ export function SchemaDiscoveryPanel({
             className="mt-3 w-full rounded-md border border-(--cui-color-stroke-default) bg-(--cui-color-background-default) px-3 py-2 text-sm"
           />
           <DiscoveryError query={tables} />
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <button type="button" className="min-h-11 rounded-md border border-indigo-500 px-3 text-indigo-600 disabled:opacity-50"
+              disabled={!pagedTables.length} onClick={() => setSnapshotTables(current => new Set([...current, ...pagedTables.map(t => t.object_ref.table_name)]))}>
+              {localize('com_data_query_select_page_tables')}
+            </button>
+            <button type="button" className="min-h-11 rounded-md border border-(--cui-color-stroke-default) px-3 disabled:opacity-50"
+              disabled={!snapshotTables.size} onClick={() => setSnapshotTables(new Set())}>
+              {localize('com_data_query_clear_table_selection')}
+            </button>
+            <span>{localize('com_data_query_selected_table_count', { count: String(snapshotTables.size) })}</span>
+          </div>
           <div className="mt-3 flex max-h-80 flex-col overflow-y-auto">
             {pagedTables.map((item) => (
-              <button
+              <div
                 key={item.object_ref.object_id}
-                type="button"
-                onClick={() => setTableName(item.object_ref.table_name)}
-                className={`border-b border-(--cui-color-stroke-default) px-2 py-2 text-left text-sm last:border-0 ${
+                className={`flex min-h-11 items-center gap-3 border-b border-(--cui-color-stroke-default) px-2 text-sm last:border-0 ${
                   tableName === item.object_ref.table_name
                     ? 'bg-(--cui-color-background-secondary) font-medium'
                     : ''
                 }`}
               >
-                {item.object_ref.table_name}
-              </button>
+                <input type="checkbox" className="h-5 w-5 shrink-0 accent-indigo-500"
+                  aria-label={localize('com_data_query_select_snapshot_table', { name: item.object_ref.table_name })}
+                  checked={snapshotTables.has(item.object_ref.table_name)} onChange={event => {
+                    const checked = event.target.checked;
+                    setSnapshotTables(current => { const next = new Set(current); if (checked) next.add(item.object_ref.table_name); else next.delete(item.object_ref.table_name); return next; });
+                  }} />
+                <button type="button" className="min-h-11 min-w-0 flex-1 break-all py-2 text-left text-indigo-600"
+                  onClick={() => setTableName(item.object_ref.table_name)}>{item.object_ref.table_name}</button>
+              </div>
             ))}
           </div>
           <div className="mt-3 flex items-center justify-between text-xs">
@@ -354,6 +375,14 @@ export function SchemaDiscoveryPanel({
             </p>
           </div>
           <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1.5 text-sm">
+              {localize('com_data_query_snapshot_range')}
+              <select className="min-h-11 rounded-md border border-(--cui-color-stroke-default) bg-(--cui-color-background-default) px-3 py-2"
+                value={snapshotAll ? 'all' : 'selected'} onChange={e => setSnapshotAll(e.target.value === 'all')}>
+                <option value="selected">{localize('com_data_query_snapshot_selected_tables', { count: String(snapshotTables.size) })}</option>
+                <option value="all">{localize('com_data_query_snapshot_all_tables')}</option>
+              </select>
+            </label>
             <label className="flex flex-col gap-1 text-sm">
               {localize('com_data_query_reason')}
               <input
@@ -365,7 +394,7 @@ export function SchemaDiscoveryPanel({
             <Button
               type="primary"
               label={localize('com_data_query_create_snapshot')}
-              disabled={!source.enabled || !snapshotReason.trim() || snapshotMutation.isPending}
+              disabled={!source.enabled || !snapshotReason.trim() || snapshotMutation.isPending || (!snapshotAll && !snapshotTables.size)}
               onClick={() => snapshotMutation.mutate()}
             />
           </div>

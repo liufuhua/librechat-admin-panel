@@ -1,5 +1,6 @@
 import type * as t from '@/types';
 import { useLocalize } from '@/hooks';
+import { SshCredentialFields } from './SshCredentialFields';
 
 interface CredentialFieldsProps {
   credential: t.DataQueryCredentialInput;
@@ -8,7 +9,7 @@ interface CredentialFieldsProps {
 }
 
 const inputClass =
-  'rounded-md border border-(--cui-color-stroke-default) bg-(--cui-color-background-default) px-3 py-2 text-sm font-normal';
+  'min-h-11 min-w-0 rounded-md border border-(--cui-color-stroke-default) bg-(--cui-color-background-default) px-3 py-2 text-sm font-normal';
 
 export function CredentialFields({ credential, onChange, disabled }: CredentialFieldsProps) {
   const localize = useLocalize();
@@ -17,6 +18,21 @@ export function CredentialFields({ credential, onChange, disabled }: CredentialF
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <label className="flex flex-col gap-1.5 text-sm font-medium md:col-span-2">
+        {localize('com_data_query_connection_method')}
+        <select className={inputClass} disabled={disabled} value={credential.ssh ? 'ssh' : 'direct'}
+          onChange={(event) => onChange({ ...credential, ssh: event.target.value === 'ssh'
+            ? { host: '', port: 22, username: '', privateKey: '', passphrase: '', hostKeySha256: '' }
+            : null })}>
+          <option value="direct">{localize('com_data_query_connection_direct')}</option>
+          <option value="ssh">{localize('com_data_query_connection_ssh')}</option>
+        </select>
+      </label>
+      {credential.ssh && <SshCredentialFields credential={credential.ssh} disabled={disabled}
+        onChange={(ssh) => onChange({ ...credential, ssh })} />}
+      {credential.ssh && <p className="text-sm text-(--cui-color-text-muted) md:col-span-2">
+        {localize('com_data_query_ssh_database_hint')}
+      </p>}
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         {localize('com_data_query_host')}
         <input

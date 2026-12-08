@@ -136,6 +136,7 @@ const snapshotSchema = z
       .object({
         catalog_name: z.string().nullable(),
         schema_names: z.array(z.string()),
+        table_names: z.array(z.string()).nullable().optional(),
       })
       .strict(),
     structure_hash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -319,6 +320,7 @@ export const summaryProjectionRuleSchema = z.object({
   rule_key: z.string(),
   rule_type: z.literal('summary_projection'),
   rule_config: z.object({
+    allow_untimed_count: z.boolean().optional(),
     count_tables: z.array(z.string()).max(100),
     count_columns: z.array(z.string()).max(500),
     distinct_columns: z.array(z.string()).max(500),
@@ -482,6 +484,8 @@ const domainDraftSchema = z
     routing_keywords: z.array(z.string()),
     tables: z.array(tableDraftSchema),
     terminology: z.record(z.string(), z.array(z.string())),
+    // 提供方拥有配置语义；读写保留完整 JSON，旧版本可不携带此字段。
+    tool_contracts: z.record(z.string(), z.record(z.string(), z.json())).optional(),
     metrics: z.array(metricSchema),
     sql_rules: z.array(sqlRuleSchema),
     relationships: z.array(
@@ -575,6 +579,14 @@ const credentialBase = {
   password: z.string().min(1).max(4096),
   caSecretRef: z.string().min(1).max(500).nullable(),
   connectTimeoutSeconds: z.number().int().min(1).max(60),
+  ssh: z.object({
+    host: z.string().min(1).max(253).regex(/^[^\s/\\\x00]+$/),
+    port: z.number().int().min(1).max(65_535),
+    username: z.string().min(1).max(128),
+    privateKey: z.string().min(32).max(65536),
+    passphrase: z.string().max(4096),
+    hostKeySha256: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}=?$/),
+  }).strict().nullable().optional(),
 };
 const credentialInputSchema = z.discriminatedUnion('sourceType', [
   z
@@ -639,6 +651,7 @@ const snapshotCreateSchema = z
     sourceKey: sourceKeySchema,
     catalog: nativeIdentifierSchema.nullable(),
     schemas: z.array(nativeIdentifierSchema).max(200),
+    tables: z.array(nativeIdentifierSchema).min(1).max(5000).nullable().optional(),
     reason: z.string().min(1).max(500),
   })
   .strict();
@@ -811,6 +824,8 @@ export const parseDataQuerySnapshotResponse = (value: object): t.DataQuerySchema
   snapshotSchema.parse(value);
 export const parseDataQuerySchemaDiffResponse = (value: object): t.DataQuerySchemaDiff =>
   schemaDiffSchema.parse(value);
+export const parseDataQueryVersionResponse = (value: object): t.DataQueryDomainVersionDetail =>
+  versionDetailSchema.parse(value);
 
 const credentialPayload = (credential: z.infer<typeof credentialInputSchema>) => {
   const common = {
@@ -822,6 +837,11 @@ const credentialPayload = (credential: z.infer<typeof credentialInputSchema>) =>
     password: credential.password,
     ca_secret_ref: credential.caSecretRef,
     connect_timeout_seconds: credential.connectTimeoutSeconds,
+    ssh: credential.ssh ? {
+      host: credential.ssh.host, port: credential.ssh.port, username: credential.ssh.username,
+      private_key: credential.ssh.privateKey, passphrase: credential.ssh.passphrase || null,
+      host_key_sha256: credential.ssh.hostKeySha256,
+    } : null,
   };
   return credential.sourceType === 'postgresql'
     ? { ...common, ssl_mode: credential.sslMode }
@@ -962,6 +982,24 @@ export const deleteDataQuerySourceFn = createServerFn({ method: 'POST' })
     parseDataQuerySourceDeleteResponse(await response.json());
   });
 
+export const discoverDataQuerySshHostKeyFn = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({
+    host: z.string().min(1).max(253).regex(/^[^\s/\\\x00]+$/),
+    port: z.number().int().min(1).max(65535),
+    timeoutSeconds: z.number().int().min(1).max(15),
+  }).strict())
+  .handler(async ({ data }) => {
+    const response = await apiFetch('/api/admin/data-query-v2/ssh-host-key', {
+      method: 'POST',
+      body: JSON.stringify({ host: data.host, port: data.port, timeout_seconds: data.timeoutSeconds }),
+    });
+    if (!response.ok) await extractApiError(response, 'ssh_connection_failed');
+    return z.object({
+      host_key_sha256: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}=?$/),
+      key_type: z.string(),
+    }).strict().parse(await response.json());
+  });
+
 export const testDataQuerySourceFn = createServerFn({ method: 'POST' })
   .inputValidator(reasonInputSchema)
   .handler(async ({ data }): Promise<t.DataQueryConnectionResult> => {
@@ -1033,7 +1071,7 @@ export const createDataQuerySnapshotJobFn = createServerFn({ method: 'POST' })
       {
         method: 'POST',
         body: JSON.stringify({
-          scope: { catalog_name: data.catalog, schema_names: data.schemas },
+          scope: { catalog_name: data.catalog, schema_names: data.schemas, table_names: data.tables ?? null },
           reason: data.reason,
         }),
       },
@@ -1242,7 +1280,7 @@ export const getDataQueryVersionFn = createServerFn({ method: 'GET' })
       `/api/admin/data-query-v2/domains/${encodeURIComponent(data.domainKey)}/versions/${encodeURIComponent(data.versionKey)}`,
     );
     if (!response.ok) await extractApiError(response, 'Failed to fetch domain version');
-    return versionDetailSchema.parse(await response.json());
+    return parseDataQueryVersionResponse(await response.json());
   });
 
 export const createDataQueryFullDomainDraftFn = createServerFn({ method: 'POST' })

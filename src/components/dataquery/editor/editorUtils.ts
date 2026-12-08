@@ -1,4 +1,5 @@
 import type * as t from '@/types';
+import i18n from '@/locales/i18n';
 
 export type DraftUpdater = (mutate: (draft: t.DataQueryDomainDraft) => void) => void;
 
@@ -53,7 +54,7 @@ export function objectDependencies(
 ): ObjectDependency[] {
   const dependencies: ObjectDependency[] = [];
   for (const rule of draft.sql_rules) {
-    if (rule.rule_type === 'summary_projection' && Object.values(rule.rule_config).some(ids => ids.includes(objectId)))
+    if (rule.rule_type === 'summary_projection' && Object.values(rule.rule_config).some(ids => Array.isArray(ids) && ids.includes(objectId)))
       dependencies.push({asset: '智能体汇总用途', key: rule.rule_key});
   }
   const add = (asset: string, key: string) => dependencies.push({ asset, key });
@@ -137,7 +138,11 @@ export function validateEditorDraft(draft: t.DataQueryDomainDraft): string[] {
     if (new Set(keys).size !== keys.length) errors.push(`Duplicate ${label} key`);
     if (keys.some((key) => !key.trim())) errors.push(`${label} key is required`);
     if (label !== 'source trace' && keys.some((key) => !KEY_PATTERN.test(key)))
-      errors.push(`${label} keys must use lowercase letters, numbers and underscores`);
+      errors.push(label === 'relationship'
+        ? i18n.t('com_data_query_editor_relationship_key_format_error', {
+            rule: i18n.t('com_data_query_editor_identifier_hint'),
+          })
+        : `${label} keys must use lowercase letters, numbers and underscores`);
   }
   if (draft.source_traces.some((trace) => !SHA_PATTERN.test(trace.source_sha256)))
     errors.push('Source trace SHA-256 must contain 64 lowercase hexadecimal characters');

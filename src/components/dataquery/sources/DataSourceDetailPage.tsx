@@ -1,3 +1,4 @@
+import { useNavigationState } from '../useNavigationState';
 import { Button, Tabs } from '@clickhouse/click-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -17,8 +18,10 @@ import {
 import { notifyError, notifySuccess } from '@/utils';
 import { useLocalize } from '@/hooks';
 import { CredentialFields } from './CredentialFields';
+import { ConnectionResultCode } from './ConnectionResultCode';
 import { ReasonDialog } from './ReasonDialog';
-import { credentialIsComplete, emptyCredential } from './sourceForm';
+import { credentialIsComplete, credentialWithoutPassword, emptyCredential } from './sourceForm';
+import { useSshHostTrust } from './useSshHostTrust';
 import { SchemaDiscoveryPanel, type SnapshotSelection } from '../discovery';
 import { saveDomainSelection } from '../domains/domainDraft';
 
@@ -35,7 +38,7 @@ export function DataSourceDetailPage({ sourceKey }: { sourceKey: string }) {
   const source = useQuery(dataQuerySourceOptions(sourceKey));
   const domains = useQuery(dataQueryDomainsOptions);
   const audits = useQuery(dataQueryAuditsOptions);
-  const [tab, setTab] = useState<DetailTab>('overview');
+  const [tab, setTab] = useNavigationState<DetailTab>('tab', 'overview', ['overview','credentials','discovery','domains','activity']);
   const [headerAction, setHeaderAction] = useState<HeaderAction | null>(null);
   const [reason, setReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -265,7 +268,7 @@ export function DataSourceDetailPage({ sourceKey }: { sourceKey: string }) {
             {current.last_connection_status}
           </Detail>
           <Detail label={localize('com_data_query_last_connection_code')}>
-            {current.last_connection_code ?? '-'}
+            {current.last_connection_code ? <ConnectionResultCode code={current.last_connection_code} /> : '-'}
           </Detail>
           <Detail label={localize('com_data_query_last_tested')}>
             {current.last_tested_at ?? localize('com_data_query_never_tested')}
@@ -532,7 +535,9 @@ function CredentialDialog({
   const [credential, setCredential] = useState(() => emptyCredential(source.source_type));
   const [reason, setReason] = useState('');
   const [requireConnectionSuccess, setRequireConnectionSuccess] = useState(true);
+  const sshTrust = useSshHostTrust();
   const close = () => {
+    sshTrust.reset();
     setCredential(emptyCredential(source.source_type));
     setReason('');
     setRequireConnectionSuccess(true);
@@ -548,15 +553,18 @@ function CredentialDialog({
     },
   });
   const rotateCredential = () => {
-    mutation.mutate({ sourceKey: source.source_key, credential: { ...credential }, requireConnectionSuccess, reason });
-    setCredential((current) => ({ ...current, password: '' }));
+    if (sshTrust.busy || mutation.isPending || !credentialIsComplete(credential) || !reason.trim()) return;
+    sshTrust.verify(credential, (trusted) => {
+      mutation.mutate({ sourceKey: source.source_key, credential: trusted, requireConnectionSuccess, reason });
+      setCredential(credentialWithoutPassword(trusted));
+    });
   };
   return (
     <FormDialog
       open={open}
       title={localize('com_data_query_rotate_credential')}
       submitLabel={localize('com_data_query_rotate_and_test')}
-      submitDisabled={!credentialIsComplete(credential) || !reason.trim()}
+      submitDisabled={sshTrust.busy || !credentialIsComplete(credential) || !reason.trim()}
       saving={mutation.isPending}
       error={mutation.error?.message}
       onSubmit={rotateCredential}
@@ -569,12 +577,13 @@ function CredentialDialog({
       <CredentialFields
         credential={credential}
         onChange={setCredential}
-        disabled={mutation.isPending}
+        disabled={mutation.isPending || sshTrust.busy}
       />
       <label className="flex items-center gap-3 text-sm">
         <input
           type="checkbox"
           checked={requireConnectionSuccess}
+          disabled={mutation.isPending || sshTrust.busy}
           onChange={(event) => setRequireConnectionSuccess(event.target.checked)}
         />
         {localize('com_data_query_require_connection_success')}
@@ -583,10 +592,12 @@ function CredentialDialog({
         {localize('com_data_query_reason')}
         <textarea
           value={reason}
+          disabled={mutation.isPending || sshTrust.busy}
           onChange={(event) => setReason(event.target.value)}
           className="min-h-24 rounded-md border border-(--cui-color-stroke-default) p-3"
         />
       </label>
+      {sshTrust.confirmation}
     </FormDialog>
   );
 }

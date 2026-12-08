@@ -1,3 +1,4 @@
+import { useNavigationState } from '../useNavigationState';
 import { Button } from '@clickhouse/click-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -23,8 +24,8 @@ export function DomainListPage() {
   const queryClient = useQueryClient();
   const domains = useQuery(dataQueryDomainsOptions);
   const sources = useQuery(dataQuerySourcesOptions);
-  const [search, setSearch] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('all');
+  const [search, setSearch] = useNavigationState('search', '');
+  const [sourceFilter, setSourceFilter] = useNavigationState('sourceFilter', 'all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [qualityFilter, setQualityFilter] = useState<QualityFilter>('all');
   const [runtimeFilter, setRuntimeFilter] = useState<'all' | 'unavailable'>('all');

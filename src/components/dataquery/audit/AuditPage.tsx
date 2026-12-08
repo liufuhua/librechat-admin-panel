@@ -1,3 +1,4 @@
+import { useNavigationState } from '../useNavigationState';
 import { Button, Dialog } from '@clickhouse/click-ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -13,7 +14,9 @@ type Filters = {
 export function AuditPage() {
   const [filters, setFilters] = useState<Filters>({});
   const [applied, setApplied] = useState<Filters>({});
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [auditId, setAuditId] = useNavigationState('audit', 0);
+  const selectedId = auditId || null;
+  const setSelectedId = (id: number | null) => setAuditId(id || 0);
   const audits = useQuery({
     queryKey: ['data-query-v2', 'audits', applied],
     queryFn: () => listDataQueryAuditsFn({ data: { ...applied, limit: 100 } }),

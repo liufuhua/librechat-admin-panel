@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type * as t from '@/types';
-import { createDataQuerySourceFn, setDataQuerySourceEnabledFn, testDataQuerySourceFn, updateDataQuerySourceCredentialFn } from '@/server';
+import { createDataQuerySourceFn, discoverDataQuerySshHostKeyFn, setDataQuerySourceEnabledFn, testDataQuerySourceFn, updateDataQuerySourceCredentialFn } from '@/server';
 import { DataSourceCreatePage } from './DataSourceCreatePage';
 
 const navigate = vi.fn();
@@ -24,6 +24,7 @@ vi.mock('@/server', () => ({
   testDataQuerySourceFn: vi.fn(),
   setDataQuerySourceEnabledFn: vi.fn(),
   updateDataQuerySourceCredentialFn: vi.fn(),
+  discoverDataQuerySshHostKeyFn: vi.fn(),
 }));
 vi.mock('./CredentialFields', () => ({
   CredentialFields: ({ credential, onChange }: {
@@ -31,6 +32,8 @@ vi.mock('./CredentialFields', () => ({
   }) => <>
     <input aria-label="synthetic password" type="password" value={credential.password} onChange={(event) => onChange({ ...credential, password: event.target.value })} />
     <button onClick={() => onChange({ ...credential, host: 'localhost', database: 'synthetic', username: 'readonly', password: 'synthetic-only' })}>fill synthetic credentials</button>
+    <button onClick={() => onChange({ ...credential, host: 'database.internal', database: 'synthetic', username: 'readonly', password: 'synthetic-only',
+      ssh: { host: 'ssh.example.test', port: 22, username: 'synthetic', privateKey: 'synthetic-key'.repeat(8), passphrase: '', hostKeySha256: '' } })}>fill synthetic SSH</button>
   </>,
 }));
 
@@ -65,6 +68,49 @@ describe('DataSourceCreatePage navigation', () => {
     vi.mocked(testDataQuerySourceFn).mockResolvedValue({ status: 'passed', code: 'connection_ok' } as t.DataQueryConnectionResult);
     vi.mocked(setDataQuerySourceEnabledFn).mockResolvedValue(source);
     vi.mocked(updateDataQuerySourceCredentialFn).mockResolvedValue({ ...source, last_connection_status: 'passed', last_connection_code: 'connection_ok' });
+    vi.mocked(discoverDataQuerySshHostKeyFn).mockResolvedValue({ host_key_sha256: 'SHA256:' + 'A'.repeat(43), key_type: 'ssh-ed25519' });
+  });
+
+  it('creates nothing until SSH identity is confirmed, then saves and tests once with the confirmed pin', async () => {
+    mount(); nextToCredentials();
+    fireEvent.click(screen.getByText('fill synthetic SSH'));
+    fireEvent.change(screen.getByLabelText('com_data_query_reason'), { target: { value: 'Synthetic SSH' } });
+    const submit = screen.getByRole('button', { name: 'com_data_query_create_and_test' });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit); fireEvent.click(submit);
+    await screen.findByRole('region', { name: 'com_data_query_ssh_trust_title' });
+    expect(discoverDataQuerySshHostKeyFn).toHaveBeenCalledExactlyOnceWith({ data: { host: 'ssh.example.test', port: 22, timeoutSeconds: 5 } });
+    expect(createDataQuerySourceFn).not.toHaveBeenCalled();
+    expect(testDataQuerySourceFn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'com_data_query_ssh_trust_continue' }));
+    await screen.findByText('connection_ok');
+    expect(createDataQuerySourceFn).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ credential: expect.objectContaining({ ssh: expect.objectContaining({ hostKeySha256: 'SHA256:' + 'A'.repeat(43) }) }) }) });
+    expect(testDataQuerySourceFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('canceling trust leaves the form intact without creating or testing a source', async () => {
+    mount(); nextToCredentials();
+    fireEvent.click(screen.getByText('fill synthetic SSH'));
+    fireEvent.change(screen.getByLabelText('com_data_query_reason'), { target: { value: 'Synthetic SSH' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_data_query_create_and_test' }));
+    await screen.findByRole('region');
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_cancel' }));
+    expect(screen.getByLabelText('synthetic password')).toHaveValue('synthetic-only');
+    expect(screen.getByRole('button', { name: 'com_data_query_create_and_test' })).toBeEnabled();
+    expect(createDataQuerySourceFn).not.toHaveBeenCalled();
+    expect(testDataQuerySourceFn).not.toHaveBeenCalled();
+  });
+
+  it('discovery failure shows a safe Chinese error code and never submits credentials', async () => {
+    vi.mocked(discoverDataQuerySshHostKeyFn).mockRejectedValue(new Error('ssh_connection_timeout: unsafe upstream text'));
+    mount(); nextToCredentials();
+    fireEvent.click(screen.getByText('fill synthetic SSH'));
+    fireEvent.change(screen.getByLabelText('com_data_query_reason'), { target: { value: 'Synthetic SSH' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_data_query_create_and_test' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('com_data_query_connection_ssh_connection_timeout-ssh_connection_timeout');
+    expect(screen.queryByText(/unsafe upstream text/)).not.toBeInTheDocument();
+    expect(createDataQuerySourceFn).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('synthetic password')).toHaveValue('synthetic-only');
   });
 
   it('returns from scope to test results without recreating or retesting the source', async () => {

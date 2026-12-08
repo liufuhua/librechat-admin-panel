@@ -14,6 +14,8 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
   useNavigate: () => vi.fn(),
+  useRouter: () => ({ navigate: vi.fn() }),
+  useRouterState: ({ select }: { select: (state: unknown) => unknown }) => select({ location: { search: {} } }),
 }));
 
 vi.mock('@clickhouse/click-ui', () => ({

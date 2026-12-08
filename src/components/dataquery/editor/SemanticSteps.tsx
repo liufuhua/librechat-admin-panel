@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { DraftUpdater } from './editorUtils';
 import type * as t from '@/types';
 import { Empty, Field, MultiSelect, RemoveButton, Section, fieldClass } from './EditorFields';
-import { columnsFor, refLabel, terminologyMatches } from './editorUtils';
+import { columnsFor, refLabel } from './editorUtils';
 import { useLocalize } from '@/hooks/useLocalize';
+export { TerminologyStep } from './TerminologyStep';
 
 interface StepProps {
   draft: t.DataQueryDomainDraft;
@@ -21,101 +22,6 @@ const columnOptions = (draft: t.DataQueryDomainDraft, tableId: string) =>
     label: column.object_ref.column_name ?? column.object_ref.object_id,
   }));
 const newKey = (prefix: string, length: number) => `${prefix}_${length + 1}`;
-
-export function TerminologyStep({ draft, readOnly, update }: StepProps) {
-  const localize = useLocalize();
-  const [question, setQuestion] = useState('');
-  const matches = terminologyMatches(draft.terminology, question);
-  return (
-    <Section
-      title={localize('com_data_query_editor_terminology_9615bd')}
-      description={localize(
-        'com_data_query_editor_map_canonical_business_terms_to_aliases_and_test_0e36eb',
-      )}
-      action={
-        <button
-          type="button"
-          disabled={readOnly}
-          className="text-sm underline disabled:opacity-50"
-          onClick={() =>
-            update((d) => {
-              let key = newKey('term', Object.keys(d.terminology).length);
-              while (d.terminology[key]) key += '_new';
-              d.terminology[key] = [];
-            })
-          }
-        >
-          {localize('com_data_query_editor_add_term_6cf5c9')}
-        </button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        {Object.entries(draft.terminology).map(([term, aliases]) => (
-          <div key={term} className="grid gap-3 rounded-md border p-3 md:grid-cols-[1fr_2fr_auto]">
-            <Field label={localize('com_data_query_editor_canonical_term_0569e4')}>
-              <input
-                disabled={readOnly}
-                className={fieldClass}
-                value={term}
-                onChange={(e) =>
-                  update((d) => {
-                    const value = d.terminology[term];
-                    delete d.terminology[term];
-                    d.terminology[e.target.value] = value;
-                  })
-                }
-              />
-            </Field>
-            <Field label={localize('com_data_query_editor_aliases_comma_separated_732ccf')}>
-              <input
-                disabled={readOnly}
-                className={fieldClass}
-                value={aliases.join(', ')}
-                onChange={(e) =>
-                  update((d) => {
-                    d.terminology[term] = e.target.value
-                      .split(',')
-                      .map((v) => v.trim())
-                      .filter(Boolean);
-                  })
-                }
-              />
-            </Field>
-            <RemoveButton
-              disabled={readOnly}
-              onClick={() =>
-                update((d) => {
-                  delete d.terminology[term];
-                })
-              }
-            />
-          </div>
-        ))}
-        {!Object.keys(draft.terminology).length && (
-          <Empty>{localize('com_data_query_editor_no_terminology_configured_ab6c93')}</Empty>
-        )}
-      </div>
-      <div className="mt-5 border-t pt-4">
-        <Field label={localize('com_data_query_editor_test_matching_e676ad')}>
-          <input
-            className={fieldClass}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder={localize('com_data_query_editor_enter_a_natural_language_question_bd9984')}
-          />
-        </Field>
-        {question && (
-          <p className="mt-2 text-sm">
-            {localize('com_data_query_editor_evidence_e56d51')}{' '}
-            {matches.length
-              ? matches.map((m) => `${m.evidence} → ${m.term}`).join(', ')
-              : 'No match'}
-          </p>
-        )}
-      </div>
-    </Section>
-  );
-}
 
 export function MetricsStep({ draft, readOnly, update }: StepProps) {
   const localize = useLocalize();
@@ -288,7 +194,7 @@ export function MetricsStep({ draft, readOnly, update }: StepProps) {
                     ))}
                   </select>
                 </Field>
-                <Field label={localize('com_data_query_editor_dimensions_914182')}>
+                <Field group label={localize('com_data_query_editor_dimensions_914182')}>
                   <MultiSelect
                     disabled={readOnly}
                     values={spec.dimensions.map((r) => r.object_id)}
@@ -303,7 +209,7 @@ export function MetricsStep({ draft, readOnly, update }: StepProps) {
                     }
                   />
                 </Field>
-                <Field label={localize('com_data_query_editor_allowed_filters_8d5f4d')}>
+                <Field group label={localize('com_data_query_editor_allowed_filters_8d5f4d')}>
                   <MultiSelect
                     disabled={readOnly}
                     values={spec.allowed_filters.map((r) => r.object_id)}
@@ -467,7 +373,10 @@ export function RelationshipsStep({ draft, readOnly, update }: StepProps) {
             key={`${rel.relationship_key}-${index}`}
             className="grid gap-3 rounded border p-4 md:grid-cols-3"
           >
-            <Field label={localize('com_data_query_editor_key_99a52d')}>
+            <Field
+              label={localize('com_data_query_editor_key_99a52d')}
+              hint={localize('com_data_query_editor_identifier_hint')}
+            >
               <input
                 disabled={readOnly}
                 className={fieldClass}
@@ -678,7 +587,7 @@ export function PatternsStep({ draft, readOnly, update }: StepProps) {
         'com_data_query_editor_each_supported_pattern_has_a_structured_contract_3efe68',
       )}
       action={
-        <div className="flex gap-2">
+        <div className="dq-editor-actions">
           <select
             disabled={readOnly}
             className={fieldClass}
@@ -692,7 +601,7 @@ export function PatternsStep({ draft, readOnly, update }: StepProps) {
           <button
             type="button"
             disabled={readOnly || !draft.tables.length}
-            className="text-sm underline"
+            className="dq-editor-add"
             onClick={add}
           >
             {localize('com_data_query_editor_add_9fd728')}

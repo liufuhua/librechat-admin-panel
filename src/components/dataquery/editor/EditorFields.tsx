@@ -8,11 +8,22 @@ export function Field({
   label,
   children,
   hint,
+  group = false,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
+  group?: boolean;
 }) {
+  if (group) {
+    return (
+      <fieldset className="min-w-0 text-sm font-medium">
+        <legend className="mb-1.5">{label}</legend>
+        {children}
+        {hint && <p className="mt-1.5 text-xs font-normal text-(--cui-color-text-muted)">{hint}</p>}
+      </fieldset>
+    );
+  }
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">
       {label}
@@ -91,21 +102,24 @@ export function MultiSelect({
   disabled?: boolean;
   onChange: (values: string[]) => void;
 }) {
+  const localize = useLocalize();
   return (
-    <select
-      multiple
-      value={values}
-      disabled={disabled}
-      onChange={(event) =>
-        onChange([...event.currentTarget.selectedOptions].map((item) => item.value))
-      }
-      className={`${fieldClass} min-h-28`}
-    >
+    <div className="dq-option-list" data-disabled={disabled || undefined}>
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
+        <label key={option.value} className="dq-option-row">
+          <input
+            type="checkbox"
+            value={option.value}
+            checked={values.includes(option.value)}
+            disabled={disabled}
+            onChange={(event) => onChange(event.currentTarget.checked
+              ? [...values, option.value]
+              : values.filter(value => value !== option.value))}
+          />
+          <span>{option.label}</span>
+        </label>
       ))}
-    </select>
+      {!options.length && <p className="p-3 text-sm font-normal text-(--cui-color-text-muted)">{localize('com_data_query_editor_no_options')}</p>}
+    </div>
   );
 }

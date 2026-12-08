@@ -44,4 +44,20 @@ describe('data source form contracts', () => {
       password: '',
     });
   });
+
+  it('allows automatic host discovery, validates explicit pins and clears secrets after save', () => {
+    const credential = { ...emptyCredential('mysql'), host: 'private-db', database: 'synthetic', username: 'readonly', password: 'db-secret',
+      ssh: { host: 'bastion.test', port: 22, username: 'user', privateKey: 'private-key'.repeat(8), passphrase: 'key-secret', hostKeySha256: '' } };
+    expect(credentialIsComplete(credential)).toBe(true);
+    credential.ssh.hostKeySha256 = 'invalid';
+    expect(credentialIsComplete(credential)).toBe(false);
+    credential.ssh.hostKeySha256 = 'SHA256:' + 'A'.repeat(43);
+    expect(credentialIsComplete(credential)).toBe(true);
+    const cleared = credentialWithoutPassword(credential);
+    expect(cleared.password).toBe('');
+    expect(cleared.ssh?.privateKey).toBe('');
+    expect(cleared.ssh?.passphrase).toBe('');
+    expect(cleared.ssh?.hostKeySha256).toBe(credential.ssh.hostKeySha256);
+    expect(credential.password).toBe('db-secret');
+  });
 });

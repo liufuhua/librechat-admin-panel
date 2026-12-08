@@ -41,7 +41,7 @@ export function FormDialog({
         onClose={onClose}
         className={cn('modal-frost', size && sizeClasses[size])}
       >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <form onSubmit={handleSubmit} className="form-dialog-fields flex flex-col gap-5">
           {children}
           {error && (
             <p role="alert" className="text-sm text-(--cui-color-text-danger)">

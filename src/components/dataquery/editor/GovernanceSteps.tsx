@@ -80,7 +80,7 @@ export function RulesStep({ draft, readOnly, update }: StepProps) {
         'com_data_query_editor_rules_are_selected_from_the_supported_registry_a_d57b0e',
       )}
       action={
-        <div className="flex gap-2">
+        <div className="dq-editor-actions">
           <select
             className={fieldClass}
             disabled={readOnly}
@@ -99,7 +99,7 @@ export function RulesStep({ draft, readOnly, update }: StepProps) {
               <option key={v} value={v}>{v === 'summary_projection' ? '智能体汇总用途' : v}</option>
             ))}
           </select>
-          <button type="button" disabled={readOnly} className="text-sm underline" onClick={add}>
+          <button type="button" disabled={readOnly} className="dq-editor-add" onClick={add}>
             {localize('com_data_query_editor_add_9fd728')}
           </button>
         </div>
@@ -129,6 +129,21 @@ export function RulesStep({ draft, readOnly, update }: StepProps) {
             {rule.rule_type === 'summary_projection' && (
               <div className="md:col-span-4">
                 <p className="mb-3 text-sm text-(--cui-color-text-muted)">选择允许向智能体提供的汇总范围。保存并发布领域后生效；这些选项不会给用户新增访问授权。分组仅支持整数编号，文本仅作筛选，不返回明细。</p>
+                <div className="mb-4 rounded-md border border-(--cui-color-stroke-default)">
+                  <label className="dq-option-row">
+                    <input type="checkbox" disabled={readOnly}
+                      checked={rule.rule_config.allow_untimed_count ?? false}
+                      onChange={event => {
+                        const checked = event.target.checked;
+                        update(d => {
+                          const r = d.sql_rules[index];
+                          if (r.rule_type === 'summary_projection') r.rule_config.allow_untimed_count = checked;
+                        });
+                      }} />
+                    <span>允许全量计数统计（无需指定日期）</span>
+                  </label>
+                  <p className="px-3 pb-3 text-xs text-(--cui-color-text-muted)">默认关闭。开启后仅允许所选范围内的 COUNT 计数及整数分组，不开放明细。也可按日期统计，起止日期及跨度仍需通过检查；不能与时间必填规则同时启用。</p>
+                </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   {([
                     ['count_tables', '允许计数的表'], ['count_columns', '可计数字段'],
@@ -141,7 +156,7 @@ export function RulesStep({ draft, readOnly, update }: StepProps) {
                       : draft.tables.flatMap(t => t.columns.filter(c => !c.sensitive && summaryTypeAllowed(purpose, c.data_type)).map(c => ({value: c.object_ref.object_id, label: `${t.display_name || t.object_ref.table_name} / ${c.display_name || c.object_ref.column_name}`})));
                     // Keep stale selections visible; never silently drop saved scope.
                     const missing = rule.rule_config[purpose].filter(id => !options.some(o => o.value === id));
-                    return <Field key={purpose} label={label}>
+                    return <Field group key={purpose} label={label}>
                       <MultiSelect disabled={readOnly} values={rule.rule_config[purpose]}
                         options={[...options, ...missing.map(id => ({value: id, label: '原选择已失效，请重新核对'}))]}
                         onChange={values => update(d => {const r=d.sql_rules[index]; if(r.rule_type === 'summary_projection') r.rule_config[purpose]=values;})} />
@@ -369,7 +384,7 @@ export function PoliciesStep({ draft, readOnly, update }: StepProps) {
                   <option>{localize('com_data_query_editor_deny_3026a0')}</option>
                 </select>
               </Field>
-              <Field label={localize('com_data_query_editor_tables_e3fe2a')}>
+              <Field group label={localize('com_data_query_editor_tables_e3fe2a')}>
                 <MultiSelect
                   disabled={readOnly}
                   values={policy.tables.map((r) => r.object_id)}
@@ -391,7 +406,7 @@ export function PoliciesStep({ draft, readOnly, update }: StepProps) {
                   {localize('com_data_query_editor_allowed_columns_d9dd38')}
                 </span>
                 {policy.tables.map((table) => (
-                  <Field key={table.object_id} label={refLabel(table)}>
+                  <Field group key={table.object_id} label={refLabel(table)}>
                     <MultiSelect
                       disabled={readOnly}
                       values={(policy.columns[table.object_id] ?? []).map((r) => r.object_id)}
@@ -712,7 +727,7 @@ export function QualityTraceStep({ draft, readOnly, update }: StepProps) {
           'com_data_query_editor_supported_executable_case_contracts_only_5f85fc',
         )}
         action={
-          <div className="flex gap-2">
+          <div className="dq-editor-actions">
             <select
               className={fieldClass}
               disabled={readOnly}
@@ -726,7 +741,7 @@ export function QualityTraceStep({ draft, readOnly, update }: StepProps) {
             <button
               type="button"
               disabled={readOnly}
-              className="text-sm underline"
+              className="dq-editor-add"
               onClick={addCase}
             >
               {localize('com_data_query_editor_add_9fd728')}

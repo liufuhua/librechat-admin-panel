@@ -1,5 +1,139 @@
 @import 'tailwindcss';
 
+/* 弹窗字段纵向排列；勾选项保留独立的横向布局。 */
+.form-dialog-fields > label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.form-dialog-fields > label:has(> input:is([type='checkbox'], [type='radio'])) {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.form-dialog-fields > label > input:is([type='checkbox'], [type='radio']) {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #6366f1;
+}
+.form-dialog-fields > label > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 96px;
+  padding: 10px 14px;
+  border: 1px solid var(--cui-color-stroke-default);
+  border-radius: 6px;
+  background: var(--cui-color-background-default);
+  color: var(--cui-color-text-default);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  resize: vertical;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.form-dialog-fields > label > textarea:hover:not(:disabled) {
+  border-color: var(--cui-color-stroke-intense);
+}
+.form-dialog-fields > label > textarea:focus-visible {
+  border-color: #6366f1;
+  outline-color: #6366f1 !important;
+  box-shadow: 0 0 0 3px rgb(99 102 241 / 12%);
+}
+.form-dialog-fields :is(input:not([type=checkbox]):not([type=radio]), select),
+.form-dialog-fields button { min-height: 44px; }
+
+/* 领域编辑器：下拉框可收缩，添加按钮保持横排和统一点击尺寸。 */
+.dq-editor-actions {
+  display: flex;
+  flex: 0 1 340px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dq-editor-actions > select {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  min-height: 44px;
+}
+.dq-editor-add {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #6366f1;
+  border-radius: 6px;
+  background: #6366f1;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.dq-editor-add:hover:not(:disabled) { background: #4f46e5; transform: translateY(-1px); }
+.dq-editor-add:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.dq-editor-add:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .dq-editor-actions { flex-basis: 100%; width: 100%; }
+}
+.grant-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.grant-actions > legend { margin-bottom: 12px; font-size: 14px; font-weight: 500; }
+.grant-action { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--cui-color-stroke-default); border-radius: 6px; font-size: 14px; line-height: 22px; cursor: pointer; }
+.grant-action:has(input:checked) { border-color: var(--cui-color-text-link); background: var(--cui-color-background-muted); }
+.grant-action > input { flex: 0 0 20px; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--cui-color-text-link); }
+@media (max-width: 600px) { .grant-actions { grid-template-columns: minmax(0, 1fr); } }
+
+/* 多选范围使用复选框，单击整行即可增减选择，无需组合键。 */
+.dq-option-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--cui-color-stroke-default);
+  border-radius: 6px;
+  background: var(--cui-color-background-default);
+}
+.dq-option-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  cursor: pointer;
+}
+.dq-option-row + .dq-option-row { border-top: 1px solid var(--cui-color-stroke-default); }
+.dq-option-row:hover { background: var(--cui-color-background-muted); }
+.dq-option-row:has(input:checked) { background: rgb(99 102 241 / 8%); }
+.dq-option-row:focus-within { outline: 2px solid #6366f1; outline-offset: -2px; }
+.dq-option-row > input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #6366f1;
+}
+.dq-option-row > span { min-width: 0; overflow-wrap: anywhere; }
+.dq-option-list[data-disabled] { opacity: .6; }
+.dq-option-list[data-disabled] .dq-option-row { cursor: not-allowed; }
+
 @theme {
   --z-sticky: 10; /* sticky table/section headers (in-tree) */
   --z-floating: 20; /* sidebar, content toolbars (in-tree) */

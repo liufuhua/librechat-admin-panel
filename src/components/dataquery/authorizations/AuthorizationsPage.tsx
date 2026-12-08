@@ -1,3 +1,4 @@
+import { useNavigationState } from '../useNavigationState';
 import { Button } from '@clickhouse/click-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -37,14 +38,16 @@ export function AuthorizationsPage() {
   const localize = useLocalize();
   const queryClient = useQueryClient();
   const domains = useQuery(dataQueryDomainsOptions);
-  const [domainKey, setDomainKey] = useState('');
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<DataQueryGrant | null>(null);
+  const [domainKey, setDomainKey] = useNavigationState('domain', '');
+  const [dialogOpen, setDialogOpen] = useNavigationState('create', false);
+  const [grantId, setGrantId] = useNavigationState('grant', '');
+  const setEditing = (grant: DataQueryGrant | null) => setGrantId(grant ? String(grant.grant_id) : '');
   const grants = useQuery({
     queryKey: ['data-query-v2', 'grants', domainKey],
     queryFn: () => listDataQueryGrantsFn({ data: { domainKey } }),
     enabled: Boolean(domainKey),
   });
+  const editing = grants.data?.find(grant => String(grant.grant_id) === grantId) || null;
   const revoke = useMutation({
     mutationFn: (data: { grantId: number; enabled: boolean; reason: string }) =>
       setDataQueryGrantEnabledFn({ data: { domainKey, ...data } }),
@@ -90,7 +93,7 @@ export function AuthorizationsPage() {
       </label>
       {grantContent}
       {editing && <EditGrantActions key={editing.grant_id} domainKey={domainKey} grant={editing} onClose={() => setEditing(null)} />}
-      <GrantDialog open={dialogOpen} domainKey={domainKey} onClose={() => setDialogOpen(false)} />
+      {dialogOpen && <GrantDialog key={domainKey} open domainKey={domainKey} onClose={() => setDialogOpen(false)} />}
     </main>
   );
 }
@@ -117,8 +120,8 @@ function EditGrantActions({ domainKey, grant, onClose }: { domainKey: string; gr
     submitDisabled={!changed || !selected.length || !reason.trim()} saving={save.isPending}
     onSubmit={() => save.mutate()} onClose={onClose}>
     <p>{localize(`com_data_query_auth_${grant.effect}`)} · {grant.subject_type === 'user' ? grant.subject_name || localize('com_data_query_auth_name_unavailable') : grant.subject_key}</p>
-    <fieldset className="flex flex-wrap gap-3"><legend>{localize('com_data_query_auth_actions')}</legend>
-      {Array.from(new Set([...actions, ...grant.actions])).map(action => <label key={action} className="flex items-center gap-1 text-sm">
+    <fieldset className="grant-actions"><legend>{localize('com_data_query_auth_actions')}</legend>
+      {Array.from(new Set([...actions, ...grant.actions])).map(action => <label key={action} className="grant-action">
         <input type="checkbox" checked={selected.includes(action)} onChange={event => setSelected(event.target.checked ? [...selected, action] : selected.filter(item => item !== action))} />
         {Object.hasOwn(actionLabels, action) ? localize(actionLabels[action as keyof typeof actionLabels]) : action}
       </label>)}
@@ -163,7 +166,7 @@ function GrantDialog({ open, domainKey, onClose }: { open: boolean; domainKey: s
       <label className="text-sm font-medium">{localize('com_data_query_auth_starts')}<input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="mt-1 block w-full rounded-md border px-3 py-2 font-normal" /></label>
       <label className="text-sm font-medium">{localize('com_data_query_auth_ends')}<input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} className="mt-1 block w-full rounded-md border px-3 py-2 font-normal" /></label>
     </div>
-    <fieldset className="flex flex-wrap gap-3"><legend className="mb-2 text-sm font-medium">{localize('com_data_query_auth_actions')}</legend>{actions.map((action) => <label key={action} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={selectedActions.includes(action)} onChange={() => toggleAction(action)} />{localize(actionLabels[action])}</label>)}</fieldset>
+    <fieldset className="grant-actions"><legend className="mb-2 text-sm font-medium">{localize('com_data_query_auth_actions')}</legend>{actions.map((action) => <label key={action} className="grant-action"><input type="checkbox" checked={selectedActions.includes(action)} onChange={() => toggleAction(action)} />{localize(actionLabels[action])}</label>)}</fieldset>
     <label className="text-sm font-medium">{localize('com_data_query_auth_reason')}<textarea value={reason} onChange={(event) => setReason(event.target.value)} className="mt-1 min-h-20 block w-full rounded-md border p-2 font-normal" /></label>
   </FormDialog>;
 }

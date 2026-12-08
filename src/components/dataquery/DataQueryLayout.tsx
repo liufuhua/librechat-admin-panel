@@ -1,8 +1,18 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { useLocalize } from '@/hooks';
 
 export function DataQueryLayout({ children }: { children: React.ReactNode }) {
   const localize = useLocalize();
+  const location = useLocation();
+  useEffect(() => {
+    if (window.parent === window) return;
+    // Send navigation only; form content and authentication stay inside the service.
+    // Router state can commit before the browser URL is updated.
+    const base = (import.meta.env.VITE_BASE_PATH || '/').replace(/\/$/, '');
+    const path = location.href.startsWith(base + '/') ? location.href : base + location.href;
+    window.parent.postMessage({ type: 'management-location', path }, window.location.origin);
+  }, [location.href]);
   const linkClass = 'border-b-2 px-1 py-3 text-sm font-medium no-underline transition-colors';
 
   return (

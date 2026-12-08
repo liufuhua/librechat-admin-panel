@@ -139,6 +139,7 @@ export interface DataQueryDomain {
 }
 
 export interface SummaryProjectionConfig {
+  allow_untimed_count?: boolean;
   count_tables: string[];
   count_columns: string[];
   distinct_columns: string[];
@@ -181,6 +182,9 @@ export type DataQuerySqlRule =
       enabled: boolean;
     };
 
+export type DataQueryJsonValue = string | number | boolean | null
+  | DataQueryJsonValue[] | { [key: string]: DataQueryJsonValue };
+
 export interface DataQueryDomainDraft {
   domain_key: string;
   display_name: string;
@@ -193,6 +197,8 @@ export interface DataQueryDomainDraft {
   routing_keywords: string[];
   tables: DataQueryDomainTable[];
   terminology: Record<string, string[]>;
+  /** 提供方版本化配置；页面编辑其他字段时须原样保留。 */
+  tool_contracts?: Record<string, Record<string, DataQueryJsonValue>>;
   metrics: DataQueryMetric[];
   sql_rules: DataQuerySqlRule[];
   relationships: Array<{
@@ -327,6 +333,15 @@ export interface DataQueryGrant {
   ends_at: string | null;
 }
 
+export interface DataQuerySshCredentialInput {
+  host: string;
+  port: number;
+  username: string;
+  privateKey: string;
+  passphrase: string;
+  hostKeySha256: string;
+}
+
 interface DataQueryCredentialBaseInput {
   host: string;
   port: number;
@@ -335,6 +350,7 @@ interface DataQueryCredentialBaseInput {
   password: string;
   caSecretRef: string | null;
   connectTimeoutSeconds: number;
+  ssh?: DataQuerySshCredentialInput | null;
 }
 
 export interface DataQueryPostgresCredentialInput extends DataQueryCredentialBaseInput {
@@ -478,7 +494,7 @@ export interface DataQuerySchemaSnapshot {
   snapshot_id: string;
   source_key: string;
   source_type: DataQuerySourceType;
-  scope: { catalog_name: string | null; schema_names: string[] };
+  scope: { catalog_name: string | null; schema_names: string[]; table_names?: string[] | null };
   structure_hash: string;
   table_count: number;
   column_count: number;
